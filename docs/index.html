@@ -1,0 +1,236 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>3D Printer Chess — Electromagnet Edition</title>
+<meta name="description" content="Play chess against your 3D printer. An Ender-3, an electromagnet gripper, a Raspberry Pi, Lichess, Stockfish — and an AI coach in the loop.">
+<style>
+:root{--bg:#faf7f2;--card:#fff;--ink:#22201d;--muted:#6b655c;--accent:#b4552d;--accent2:#2d6db4;--line:#e6ded2;--sq1:#f0d9b5;--sq2:#b58863}
+@media (prefers-color-scheme:dark){:root{--bg:#171512;--card:#221f1b;--ink:#f2ece3;--muted:#a89f92;--accent:#e08a5a;--accent2:#7ab3e8;--line:#3a352e;--sq1:#e8cf9f;--sq2:#9c6f4a}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.65 Georgia,'Times New Roman',serif}
+.wrap{max-width:880px;margin:0 auto;padding:0 20px 70px}
+header{padding:56px 0 8px;text-align:center}
+h1{font-size:2.5rem;line-height:1.15;margin:.2em 0}
+h2{font-size:1.6rem;margin:2.2em 0 .5em;border-bottom:2px solid var(--line);padding-bottom:.25em}
+a{color:var(--accent2)}
+.tag{color:var(--muted);font-style:italic;font-size:1.15rem}
+.hero{width:100%;border-radius:14px;margin:26px 0 6px;box-shadow:0 10px 34px rgba(0,0,0,.22)}
+.cap{color:var(--muted);font-size:.9rem;text-align:center}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:20px 24px;margin:18px 0}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:16px}
+.grid .card{margin:0}
+.btn{display:inline-block;background:var(--accent);color:#fff;border:0;border-radius:999px;padding:10px 22px;font:600 1rem system-ui,sans-serif;cursor:pointer}
+.btn:hover{filter:brightness(1.1)} .btn:disabled{opacity:.5;cursor:default}
+.btn.ghost{background:transparent;color:var(--accent);border:2px solid var(--accent)}
+/* demo board */
+#demo{display:flex;flex-direction:column;align-items:center;gap:14px}
+#boardwrap{position:relative;width:min(88vw,420px);aspect-ratio:1}
+#board{display:grid;grid-template-columns:repeat(8,1fr);grid-template-rows:repeat(8,1fr);width:100%;height:100%;border:6px solid #6b4a2f;border-radius:6px;overflow:hidden}
+.sq{display:flex;align-items:center;justify-content:center;font-size:clamp(22px,7vw,38px);line-height:1;user-select:none}
+.sq.l{background:var(--sq1)} .sq.d{background:var(--sq2)}
+.sq .pc{transition:transform .35s ease;text-shadow:0 2px 3px rgba(0,0,0,.35)}
+.sq .pc.lifted{transform:translateY(-10px) scale(1.18)}
+#gantry{position:absolute;left:0;right:0;height:14px;background:linear-gradient(#444,#222);border-radius:4px;top:-22px;transition:top .8s ease;pointer-events:none;box-shadow:0 3px 8px rgba(0,0,0,.35)}
+#magnet{position:absolute;width:34px;height:34px;margin:-17px 0 0 -17px;border-radius:50%;background:radial-gradient(circle at 35% 35%,#9fd0ff,#2d6db4 70%);border:3px solid #1c4a7a;top:0;left:0;transition:top .8s ease,left .8s ease,box-shadow .3s;pointer-events:none;z-index:3}
+#magnet.on{box-shadow:0 0 0 6px rgba(45,109,180,.35),0 0 26px 8px rgba(45,109,180,.65)}
+#status{font-family:system-ui,sans-serif;font-weight:600;min-height:1.6em;text-align:center}
+#steps{display:flex;gap:6px;flex-wrap:wrap;justify-content:center;font-family:system-ui,sans-serif;font-size:.82rem}
+#steps span{padding:4px 11px;border-radius:999px;border:1px solid var(--line);color:var(--muted)}
+#steps span.act{background:var(--accent);color:#fff;border-color:var(--accent)}
+/* roadmap */
+.phase{display:flex;gap:14px;padding:13px 4px;border-bottom:1px dashed var(--line);cursor:pointer}
+.phase:last-child{border-bottom:0}
+.phase .dot{flex:0 0 26px;height:26px;border-radius:50%;border:2px solid var(--muted);display:flex;align-items:center;justify-content:center;font-size:.85rem;margin-top:2px}
+.phase.done .dot{background:#3d9970;border-color:#3d9970;color:#fff}
+.phase.next .dot{border-color:var(--accent);color:var(--accent);font-weight:700}
+.phase .detail{display:none;color:var(--muted);font-size:.95rem}
+.phase.open .detail{display:block}
+.badge{font:700 .7rem system-ui,sans-serif;letter-spacing:.06em;padding:2px 9px;border-radius:999px;vertical-align:2px}
+.b-done{background:#3d9970;color:#fff}.b-next{background:var(--accent);color:#fff}.b-later{background:var(--line);color:var(--muted)}
+table{width:100%;border-collapse:collapse}td,th{padding:9px 8px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}
+.mermaid{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:18px;overflow-x:auto}
+footer{color:var(--muted);font-size:.92rem;text-align:center;margin-top:56px}
+img.inline{width:100%;border-radius:12px}
+</style>
+</head>
+<body>
+<div class="wrap">
+<header>
+<div style="font-size:2.6rem">♞🧲</div>
+<h1>Play chess against<br>your 3D printer</h1>
+<p class="tag">An Ender-3, an electromagnet, a Raspberry Pi, Lichess, Stockfish —<br>and an AI in the loop, coaching from the sidelines.</p>
+<img class="hero" src="ender3-chess-machine.png" alt="Concept rendering of the Ender-3 chess machine with electromagnet gripper">
+<p class="cap">Concept rendering (OpenSCAD): board on the print bed, same-height pieces with steel discs in their tops, blue electromagnet gripper mid-move.</p>
+<p><a class="btn" href="#demo-section">▶ Watch a move</a> <a class="btn ghost" href="https://github.com/marcocaggioni/3d-printer-chess/tree/electromagnet-gripper">GitHub repo</a></p>
+</header>
+
+<h2>The idea, in plain words</h2>
+<p>You sit down at a real chessboard — except the board sits on the bed of a 3D printer. You move your piece by hand. A camera notices. Somewhere, a chess brain thinks. Then the printer's gantry glides over, lowers a small electromagnet onto one of its pieces, and — <em>click</em> — lifts it by the steel disc in its top and carries it to its new square.</p>
+<p>Tactile chess, against a machine that physically reaches across the board. No screen, no mouse. The printer is your opponent's hand.</p>
+
+<h2>Standing on someone's shoulders</h2>
+<div class="card">
+<p>This project is a fork of the wonderful <a href="https://github.com/matou/3d-printer-chess"><strong>matou/3d-printer-chess</strong></a> (2021) by <strong>Matthias Matousek</strong>, who first turned a Creality Ender-3 Pro into a chess-playing robot: a printed claw gripper closed by a string the extruder motor pulls, webcam vision to spot the human's move, a chess engine, and OctoPrint on a Raspberry Pi driving the gantry.</p>
+<p>It's a clever, joyful build. <a href="https://youtu.be/6b2As388-Ro">Watch his video</a>, read the <a href="https://hackaday.com/2021/03/06/print-chess-pieces-then-defeat-the-chess-playing-printer/">Hackaday write-up</a> — then come back and see what we're changing.</p>
+</div>
+
+<h2>Our twist: swap the claw for a magnet</h2>
+<p>The original claw has one hard requirement: a <strong>direct-drive extruder</strong> on the print head, because the extruder motor is what pulls the claw shut. Our printer is a <strong>stock Bowden Ender-3 Pro</strong> — its extruder motor lives on the frame, so there's no string to pull. The claw also means six printed parts, a printed spring, string stretch, cold-extrusion with the filament removed, and captured pieces dropped in a corner.</p>
+<p>So we simplify. One printed holder clips to the hotend shroud and carries a small 5&nbsp;V electromagnet. Every piece is designed for it: <strong>all piece tops sit at the same height</strong>, each with a steel disc glued in, so one fixed Z picks up anything from pawn to queen. A centering cone under the magnet registers over the piece cap and centres the disc. The extruder is never touched — unclip the holder and the printer prints again.</p>
+<img class="inline" src="electromagnet-gripper-hero.png" alt="Electromagnet gripper close-up">
+<p class="cap">The gripper: one printed part, no moving parts. Socket for a 20 × 15 mm magnet, centering cone below, slotted mounting plate above.</p>
+
+<h2 id="demo-section">How a move works</h2>
+<p>Press play and watch the machine answer <strong>1. e4</strong> with <strong>…e5</strong> — the whole move is six honest steps:</p>
+<div class="card" id="demo">
+<div id="boardwrap"><div id="gantry"></div><div id="magnet"></div><div id="board"></div></div>
+<div id="steps"><span>travel</span><span>descend</span><span>magnet ON</span><span>lift</span><span>travel</span><span>descend</span><span>magnet OFF</span><span>park</span></div>
+<div id="status">White played e2 → e4. Black to move…</div>
+<button class="btn" id="play">▶ Play the machine's move</button>
+</div>
+<p>Captures work the same way, with one extra trip: the captured piece is carried to a tray first, then the capturing piece moves in. Castling, en passant and promotion are just more trips — the software tracks the position, so the machine always knows what's where.</p>
+
+<h2>An AI in the loop — but not in the way</h2>
+<p>Here's the part that makes this build different. The Raspberry Pi that runs OctoPrint is also a <strong>Muse Gadget</strong>, which means <strong>Muse</strong> (the AI assistant) can see the board through its camera, start games, explain moves, and help fix things when a piece gets knocked over.</p>
+<div class="grid">
+<div class="card"><strong>🤖 The Pi does the playing</strong><br>Camera, move detection, Lichess connection, Stockfish, gantry and magnet — all local, instant, and free. A chess clock should never wait on a cloud round trip.</div>
+<div class="card"><strong>🧠 Muse coaches</strong><br>"Why did it play that?" "Set me up against a 1200." "That pawn looks crooked, check the board." Muse supervises, explains and repairs — it is not the hand, it's the coach and mechanic.</div>
+<div class="card"><strong>🌐 Lichess is the arena</strong><br>Through the Lichess Board API (built for electronic boards) the printer can play Lichess AI and BOT accounts — or, offline, a local Stockfish capped to any strength on a friendly ladder.</div>
+</div>
+<div class="mermaid">
+flowchart TB
+    subgraph Human["At the board"]
+        H["Marco moves a piece by hand"]
+        BOARD["Chessboard on Ender-3 bed"]
+    end
+    subgraph Pi["Raspberry Pi — Muse Gadget + OctoPrint"]
+        CAM["Camera: which squares changed?"]
+        STATE["Game state (python-chess)"]
+        LICHESS["Lichess Board API client"]
+        SF["Local Stockfish"]
+        CTRL["Magnet controller: OctoPrint + GPIO"]
+    end
+    L["Lichess: AI / BOTs / humans*"]
+    GANTRY["Gantry + electromagnet gripper"]
+    MUSE["Muse: coach &amp; mechanic"]
+    H --> BOARD --> CAM --> STATE
+    STATE --> LICHESS <--> L
+    STATE --> SF
+    LICHESS --> CTRL
+    SF --> CTRL
+    CTRL --> GANTRY --> BOARD
+    MUSE -. "Gadget link: see, start, explain, fix" .-> Pi
+</div>
+<div class="card"><strong>⚖️ Fair play, clearly:</strong> against Lichess AI, BOT accounts or local Stockfish, Muse may help decide moves — nobody is deceived. Against <em>human</em> opponents on Lichess, engine or AI assistance is forbidden, so there Muse only relays your physical move and plays their reply on the board. You are the player; the printer is just your hand. (Chess.com, by the way, has no supported way to play its bots from hardware — its API is read-only — which is one more reason Lichess is home.)</div>
+
+<h2>Roadmap</h2>
+<p>Honest status, December 2026. Tap a phase for detail.</p>
+<div class="card" id="roadmap"></div>
+
+<h2>Parts list</h2>
+<div class="card"><table>
+<tr><th>Part</th><th>Notes</th></tr>
+<tr><td><a href="https://www.adafruit.com/product/3872">Adafruit 3872 — P20/15 electromagnet</a></td><td>20 × 15 mm, 5 V DC, 0.22 A, 2.5 kg holding force (real pickup ≈ 250–500 g — plenty). Mind the voltage: 12 V windings exist in this size.</td></tr>
+<tr><td>Printed gripper holder</td><td><a href="https://github.com/marcocaggioni/3d-printer-chess/blob/electromagnet-gripper/3d-models/electromagnet_gripper.scad">Parametric OpenSCAD</a> + STL in the repo. PETG preferred near the hotend.</td></tr>
+<tr><td>Steel discs</td><td>One glued into every piece top; all tops at the same height.</td></tr>
+<tr><td>MOSFET + flyback diode</td><td>One Pi GPIO switches the coil. Never drive it from a GPIO directly.</td></tr>
+<tr><td>Raspberry Pi + camera</td><td>Runs OctoPrint, vision, Lichess/Stockfish — and is the Muse Gadget.</td></tr>
+<tr><td>Ender-3 Pro (stock Bowden)</td><td>No firmware change, extruder untouched. Unclip and print.</td></tr>
+</table></div>
+
+<h2>Dig deeper</h2>
+<div class="grid">
+<div class="card"><a href="https://github.com/marcocaggioni/3d-printer-chess/blob/electromagnet-gripper/docs/electromagnet-design.md">🧲 Electromagnet design notes</a><br>Why a magnet, geometry, open questions.</div>
+<div class="card"><a href="https://github.com/marcocaggioni/3d-printer-chess/blob/electromagnet-gripper/docs/architecture-muse-gadget.md">🤖 Architecture: Pi Gadget + Lichess</a><br>The split between Pi, Muse and Lichess.</div>
+<div class="card"><a href="https://github.com/marcocaggioni/3d-printer-chess/blob/electromagnet-gripper/docs/ROADMAP.md">🗺️ Roadmap</a><br>Phases, in order, with exit criteria.</div>
+<div class="card"><a href="https://github.com/marcocaggioni/3d-printer-chess/blob/electromagnet-gripper/src/magnet_gripper.py">🐍 Magnet controller</a><br>Same interface as upstream, magnet instead of extruder.</div>
+</div>
+
+<footer>
+Fork of <a href="https://github.com/matou/3d-printer-chess">matou/3d-printer-chess</a> by Matthias Matousek (2021) ·
+<a href="https://github.com/marcocaggioni/3d-printer-chess/tree/electromagnet-gripper">this fork</a> ·
+Hobby build — keep hands clear while the gantry plays, verify Z before the first pickup. Use at your own risk.
+</footer>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/mermaid@10/dist/mermaid.min.js"></script>
+<script>
+mermaid.initialize({startOnLoad:true,theme:matchMedia('(prefers-color-scheme: dark)').matches?'dark':'default'});
+
+/* ---- animated move demo ---- */
+const GLYPH={K:'♚',Q:'♛',R:'♜',B:'♝',N:'♞',P:'♟'};
+const boardEl=document.getElementById('board'),magnet=document.getElementById('magnet'),
+gantry=document.getElementById('gantry'),status=document.getElementById('status'),
+steps=[...document.querySelectorAll('#steps span')],playBtn=document.getElementById('play');
+let squares={};
+function buildBoard(){
+  boardEl.innerHTML='';squares={};
+  const back=['R','N','B','Q','K','B','N','R'];
+  for(let r=0;r<8;r++)for(let c=0;c<8;c++){
+    const sq=document.createElement('div');
+    sq.className='sq '+(((r+c)%2)?'d':'l');
+    const name='abcdefgh'[c]+(8-r);squares[name]=sq;
+    let pc=null,col=null;
+    if(r===0){pc=back[c];col='#1a1a1a'} if(r===1){pc='P';col='#1a1a1a'}
+    if(r===7){pc=back[c];col='#fff'} if(r===6){pc='P';col='#fff'}
+    if(name==='e4'){pc='P';col='#fff'} if(name==='e2')pc=null;
+    if(pc){const s=document.createElement('span');s.className='pc';s.textContent=GLYPH[pc];s.style.color=col;sq.appendChild(s)}
+    boardEl.appendChild(sq);
+  }
+}
+function center(name){const w=document.getElementById('boardwrap').getBoundingClientRect(),
+s=squares[name].getBoundingClientRect();return{x:s.left-w.left+s.width/2,y:s.top-w.top+s.height/2}}
+function moveMagnet(name){const p=center(name);magnet.style.left=p.x+'px';magnet.style.top=p.y+'px';
+gantry.style.top=(p.y-24)+'px'}
+const wait=ms=>new Promise(r=>setTimeout(r,ms));
+function setStep(i,label){steps.forEach((s,j)=>s.classList.toggle('act',j===i));status.textContent=label}
+let playing=false;
+async function play(){
+  if(playing)return;playing=true;playBtn.disabled=true;buildBoard();
+  magnet.classList.remove('on');moveMagnet('h8');await wait(500);
+  setStep(0,'Gantry travels to e7…');moveMagnet('e7');await wait(900);
+  setStep(1,'Descend — centering cone registers over the pawn cap');await wait(700);
+  setStep(2,'Magnet ON — click. The steel disc is held');magnet.classList.add('on');
+  squares['e7'].firstChild.classList.add('lifted');await wait(700);
+  setStep(3,'Lift clear of its neighbours');await wait(600);
+  setStep(4,'Travel to e5, pawn in tow');
+  const pc=squares['e7'].firstChild;moveMagnet('e5');
+  const iv=setInterval(()=>{const p=center('e5');/* piece follows visually via re-parent at end */},50);
+  await wait(900);clearInterval(iv);
+  squares['e5'].appendChild(pc);
+  setStep(5,'Descend onto e5');await wait(600);
+  setStep(6,'Magnet OFF — pawn placed, exactly on its square');
+  magnet.classList.remove('on');pc.classList.remove('lifted');await wait(700);
+  setStep(7,'Park the gantry. Your move, Marco.');
+  moveMagnet('h8');await wait(900);
+  steps.forEach(s=>s.classList.remove('act'));
+  status.textContent='…e5 played. White to move — what would you play? Ask Muse for a hint (allowed: this opponent is a bot).';
+  playBtn.disabled=false;playBtn.textContent='↻ Replay the move';playing=false;
+}
+buildBoard();requestAnimationFrame(()=>moveMagnet('h8'));
+addEventListener('resize',()=>{if(!playing)moveMagnet('h8')});
+playBtn.addEventListener('click',play);
+
+/* ---- roadmap ---- */
+const PHASES=[
+['done','Design & gripper model','Electromagnet design notes, parametric OpenSCAD holder + STL, controller code with the upstream interface, this site.'],
+['next','Measure & fit the shroud mount','Photograph/measure the real Ender-3 Pro hotend shroud; set the mounting-plate slot spacing; print the holder in PETG.'],
+['next','Buy & wire the magnet','Adafruit 3872 P20/15 (5 V), MOSFET + flyback diode on a Pi GPIO. First pickup test on the bench.'],
+['later','Pieces with steel-disc tops','Same-height tops, 16 mm caps, disc pockets. Print a test pawn, then the army. Board squares 27 mm as upstream.'],
+['later','Vision: what moved?','Overhead camera; software tracks the position, vision only detects which squares changed. Muse can eyeball snapshots via the Gadget.'],
+['later','Lichess Board API + Stockfish ladder','Play Lichess AI/BOTs through the Board API; offline, Stockfish capped at 400/800/1200… like a friendly bot ladder.'],
+['later','First full game','Marco vs the printer, Muse commentating. Captures to a tray, castling, promotion — the works.'],
+];
+const rm=document.getElementById('roadmap');
+PHASES.forEach(([st,title,detail])=>{
+  const d=document.createElement('div');d.className='phase '+st;
+  d.innerHTML=`<div class="dot">${st==='done'?'✓':st==='next'?'→':'·'}</div>
+  <div><strong>${title}</strong> <span class="badge b-${st}">${st.toUpperCase()}</span>
+  <div class="detail">${detail}</div></div>`;
+  d.addEventListener('click',()=>d.classList.toggle('open'));
+  rm.appendChild(d);
+});
+</script>
+</body>
+</html>
