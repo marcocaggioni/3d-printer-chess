@@ -1,6 +1,8 @@
 # 3D Printer Chess — Electromagnet Edition
 
-![Electromagnet gripper picking up a chess piece top](docs/electromagnet-gripper-hero.png)
+![Concept rendering: Ender-3 Pro chess machine with electromagnet gripper](docs/ender3-chess-machine.png)
+
+*Concept rendering (OpenSCAD, [`docs/ender3-chess-machine.scad`](docs/ender3-chess-machine.scad)): the board on the print bed, same-height pieces with steel discs in their tops, and the blue electromagnet gripper on the gantry, mid-move.*
 
 **Play chess against your 3D printer.** A human moves pieces on a board that
 sits on the print bed; a camera watches, a chess engine thinks, and the
@@ -44,6 +46,8 @@ So this fork simplifies the gripper to an **electromagnet**:
   a MOSFET (with a flyback diode — never drive the coil from a GPIO directly).
 
 A move is just: descend → magnet ON → lift → travel → descend → magnet OFF.
+
+![Electromagnet gripper close-up](docs/electromagnet-gripper-hero.png)
 
 ## Status
 
