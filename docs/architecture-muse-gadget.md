@@ -44,3 +44,44 @@ Marco's Pi #3 (`pidisplay`) is already a Muse Gadget and already runs
 OctoPrint for the Ender-3 Pro, with a webcam. Missing pieces: overhead
 camera mount with a clear board view, electromagnet + MOSFET wiring,
 and the software above.
+
+## Diagram
+
+```mermaid
+flowchart TB
+    subgraph Human["At the board"]
+        H["Marco<br/>moves a piece by hand"]
+        BOARD["Chessboard on Ender-3 bed<br/>same-height pieces, steel discs"]
+    end
+
+    subgraph Pi["Raspberry Pi #3 — Muse Gadget + OctoPrint"]
+        CAM["Overhead camera<br/>which squares changed?"]
+        STATE["Game state<br/>python-chess: legality, castling, promotion"]
+        LICHESS["Lichess Board API client<br/>send move / stream reply"]
+        SF["Local Stockfish<br/>offline games, strength ladder"]
+        CTRL["Magnet gripper controller<br/>OctoPrint jog + GPIO/MOSFET"]
+    end
+
+    subgraph Cloud["Online"]
+        L["Lichess<br/>AI / BOT accounts / humans*"]
+    end
+
+    subgraph Printer["Ender-3 Pro"]
+        GANTRY["Gantry + electromagnet gripper<br/>descend · magnet ON · lift · travel · magnet OFF"]
+    end
+
+    MUSE["Muse<br/>coach & mechanic: snapshots, setup,<br/>explanations, recovery — not per-move"]
+
+    H --> BOARD
+    BOARD --> CAM
+    CAM --> STATE
+    STATE --> LICHESS
+    LICHESS <--> L
+    STATE --> SF
+    LICHESS --> CTRL
+    SF --> CTRL
+    CTRL --> GANTRY
+    GANTRY --> BOARD
+    MUSE -. "Gadget link: see, start, explain, fix" .-> Pi
+    MUSE -. "may help decide vs AI/bots only" .-> STATE
+```
