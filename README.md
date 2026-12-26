@@ -9,6 +9,8 @@ sits on the print bed; a camera watches, a chess engine thinks, and the
 printer's gantry picks up its own pieces and moves them. Tactile chess,
 against a machine that physically reaches across the board.
 
+🌐 **Project site:** https://marcocaggioni.github.io/3d-printer-chess/ — the story, an animated move demo, architecture and [roadmap](docs/ROADMAP.md).
+
 ## Where this comes from
 
 This is a fork of the wonderful
